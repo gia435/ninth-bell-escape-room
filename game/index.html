@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Ninth Bell — a clockmaker's escape room</title>
+<style>
+  :root{
+    --ink:#0d1f22; --teal:#175e63; --panel:#123f45; --brass:#d9a441;
+    --parchment:#f3e5c3; --amber:#ffb454; --wine:#7a2e3a; --good:#7fc97f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:radial-gradient(120% 120% at 50% 0%,#173a3e 0%,var(--ink) 70%);
+    min-height:100%;font-family:Verdana,Geneva,system-ui,sans-serif;color:var(--parchment);overflow-x:hidden}
+  #wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px}
+  #stage{position:relative;width:min(1280px,100%);aspect-ratio:16/9;background:#0a181b;
+    border:3px solid #6d4c1e;border-radius:10px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.65)}
+  canvas#room{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .bar{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:8px 10px;z-index:5;pointer-events:none}
+  #topbar{top:0;justify-content:space-between;background:linear-gradient(180deg,rgba(9,26,29,.92),rgba(9,26,29,.55) 80%,transparent)}
+  #objectives{display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+  .chip{display:flex;align-items:center;gap:6px;background:rgba(18,63,69,.92);border:1.5px solid var(--brass);
+    border-radius:999px;padding:6px 12px;font-size:clamp(10px,1.35vw,15px);font-weight:bold;letter-spacing:.02em;white-space:nowrap}
+  .chip .lk{font-size:1.05em}
+  .chip.open{border-color:var(--good);color:#eaffea;background:rgba(38,92,52,.94)}
+  .chip.open .lk{color:var(--good)}
+  #topright{display:flex;align-items:center;gap:6px;pointer-events:auto}
+  #clockbox{background:rgba(18,63,69,.92);border:1.5px solid var(--brass);border-radius:8px;
+    padding:6px 12px;font-family:Georgia,serif;font-size:clamp(12px,1.7vw,19px);font-weight:bold;white-space:nowrap}
+  button{pointer-events:auto;cursor:pointer;border:1.5px solid var(--brass);background:var(--panel);color:var(--parchment);
+    border-radius:8px;min-width:44px;min-height:44px;padding:8px 14px;font-size:clamp(12px,1.4vw,15px);font-weight:bold}
+  button:hover{background:#1a545c}
+  button:focus-visible,.invitem:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+  #bottombar{bottom:0;flex-direction:column;align-items:stretch;gap:6px;padding:0 10px 8px;
+    background:linear-gradient(0deg,rgba(9,26,29,.95),rgba(9,26,29,.6) 75%,transparent)}
+  #message{font-family:Georgia,serif;font-size:clamp(13px,1.9vw,20px);font-style:italic;text-align:center;
+    text-shadow:0 2px 6px #000;min-height:1.3em;padding:2px 6px}
+  #invrow{display:flex;align-items:center;gap:8px}
+  #invlabel{font-size:clamp(10px,1.3vw,14px);font-weight:bold;letter-spacing:.14em;color:var(--brass);white-space:nowrap}
+  #inventory{display:flex;gap:8px;overflow-x:auto;padding:2px;flex:1}
+  .invitem{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:8px;background:rgba(243,229,195,.96);
+    color:#3a2a12;border:2px solid var(--brass);border-radius:9px;padding:5px 12px 5px 7px;min-height:48px;
+    font-size:clamp(11px,1.4vw,15px);font-weight:bold;white-space:nowrap}
+  .invitem svg{width:30px;height:30px;flex:none}
+  .invitem.selected{outline:3px solid var(--amber);background:#fff3d6}
+  .invempty{font-style:italic;opacity:.75;font-family:Georgia,serif;padding:10px 4px}
+  #tooltip{position:absolute;z-index:6;pointer-events:none;background:rgba(13,31,34,.94);border:1.5px solid var(--brass);
+    color:var(--parchment);border-radius:7px;padding:5px 11px;font-family:Georgia,serif;font-size:16px;font-weight:bold;
+    transform:translate(-50%,-130%);display:none;white-space:nowrap}
+  #overlay{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;
+    background:rgba(6,16,18,.45);padding:14px}
+  #overlay.show{display:flex}
+  .panel{background:linear-gradient(180deg,#f7ecd0,#ecd9ae);color:#33260f;border:3px solid #8a6420;border-radius:14px;
+    box-shadow:0 22px 60px rgba(0,0,0,.7),inset 0 0 0 2px #fff8e2;max-width:min(620px,94%);max-height:94%;overflow:auto;
+    padding:clamp(14px,2.6vw,30px);text-align:center}
+  #overlay.compact{align-items:flex-start;padding-top:58px}
+  .panel.compact{max-width:min(452px,94%);padding:16px 22px}
+  .panel.compact h2{font-size:27px}
+  .panel.compact .keypad{grid-template-columns:repeat(3,68px);gap:7px}
+  .panel.compact .keypad button{min-height:46px;font-size:21px}
+  .panel.compact #keydisplay{font-size:34px;max-width:280px}
+  .panel.compact .bigbtn{font-size:18px;padding:9px 26px}
+  .panel h1{font-family:Georgia,serif;font-size:clamp(30px,5.4vw,58px);margin:.05em 0 .1em;color:#4a3208;letter-spacing:.01em}
+  .panel h2{font-family:Georgia,serif;font-size:clamp(22px,3.4vw,34px);margin:.05em 0 .25em;color:#4a3208}
+  .panel p{font-family:Georgia,serif;font-size:clamp(14px,1.9vw,19px);line-height:1.45;margin:.45em 0}
+  .panel .sub{font-style:italic;color:#6b5322}
+  .bigbtn{background:linear-gradient(180deg,#b9822e,#8a6420);color:#fff8e2;border-color:#5e430f;
+    font-family:Georgia,serif;font-size:clamp(17px,2.4vw,23px);padding:12px 34px;border-radius:10px;margin-top:10px}
+  .bigbtn:hover{background:linear-gradient(180deg,#cf983c,#9c7226)}
+  .keys{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:clamp(11px,1.4vw,14px);margin-top:12px;color:#5a451c}
+  .keys b{background:#33260f;color:var(--parchment);border-radius:5px;padding:2px 8px;font-family:Verdana,sans-serif}
+  #keydisplay{background:#10201f;color:#9fe8a8;font-family:"Courier New",monospace;font-size:clamp(30px,4.6vw,46px);
+    letter-spacing:.35em;border-radius:10px;padding:8px 6px 8px 18px;border:3px solid #5e430f;margin:10px auto;max-width:340px}
+  #keydisplay.err{color:#ff9a8a}
+  .keypad{display:grid;grid-template-columns:repeat(3,74px);gap:9px;justify-content:center;margin:12px 0 4px}
+  .keypad button{min-height:58px;font-size:24px;font-family:Georgia,serif;background:linear-gradient(180deg,#2b5a60,#173f45)}
+  .keypad button.wide{font-size:15px}
+  .shake{animation:shk .45s}
+  @keyframes shk{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+  .dials{display:flex;gap:16px;justify-content:center;margin:14px 0}
+  .dial{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .dial .face{width:86px;height:86px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f0cd7e,#b9822e 70%,#8a6420);
+    border:4px solid #5e430f;display:flex;align-items:center;justify-content:center;font-size:44px;color:#33260f;
+    box-shadow:inset 0 3px 10px rgba(255,255,255,.5),0 6px 14px rgba(0,0,0,.35)}
+  .dial button{min-width:64px}
+  .note-paper{font-family:Georgia,serif;font-style:italic;font-size:clamp(17px,2.4vw,23px);line-height:1.6;
+    background:rgba(255,252,240,.65);border:1.5px dashed #a8843c;border-radius:8px;padding:16px 20px;margin:12px 0}
+  .stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+  .stat{background:rgba(51,38,15,.08);border:1.5px solid #a8843c;border-radius:10px;padding:8px 16px;min-width:96px}
+  .stat .v{font-family:Georgia,serif;font-size:26px;font-weight:bold;color:#4a3208}
+  .stat .k{font-size:11px;letter-spacing:.12em;color:#6b5322;font-weight:bold}
+  .grade{font-family:Georgia,serif;font-size:clamp(52px,8vw,84px);font-weight:bold;color:#b9822e;line-height:1;
+    text-shadow:0 3px 0 #5e430f}
+  #foot{margin-top:8px;font-size:12.5px;opacity:.75;text-align:center;font-family:Georgia,serif;font-style:italic}
+  @media (max-width:640px){
+    #wrap{padding:4px} .chip{padding:4px 8px} #invlabel{display:none}
+    .keypad{grid-template-columns:repeat(3,64px)} .dial .face{width:66px;height:66px;font-size:34px}
+    #overlay.compact{padding-top:6px} .panel.compact{padding:10px 14px}
+    .panel.compact h2{font-size:20px} .panel p{font-size:13px}
+    #clockbox{padding:4px 7px} button{padding:6px 9px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="room" width="1280" height="720" aria-label="The Ninth Bell: a clockmaker's workshop escape room. Click objects to examine them."></canvas>
+    <div class="bar" id="topbar">
+      <div id="objectives"></div>
+      <div id="topright">
+        <div id="clockbox" title="Elapsed time">⏱ 00:00</div>
+        <button id="btn-hint" title="Hint (H)">💡 Hint <span id="hints-left">3</span></button>
+        <button id="btn-sound" title="Mute (M)" aria-label="Toggle sound">🔊</button>
+        <button id="btn-restart" title="Restart (R)" aria-label="Restart">↻</button>
+      </div>
+    </div>
+    <div id="tooltip"></div>
+    <div class="bar" id="bottombar">
+      <div id="message" role="status" aria-live="polite"></div>
+      <div id="invrow"><div id="invlabel">INVENTORY</div><div id="inventory"></div></div>
+    </div>
+    <div id="overlay"><div class="panel" id="panel"></div></div>
+  </div>
+  <div id="foot">The Ninth Bell — click objects to examine them · Tab/←→ + Enter works too · H hint · R restart · M mute</div>
+</div>
+<script>
+'use strict';
+/* The Ninth Bell — an original escape room. One clockmaker's workshop, three locks:
+   a keypad safe (code hidden in plain sight on the stopped clock), an iron cabinet,
+   and a chained exit door with a symbol dial. No libraries, no network. */
+const $=id=>document.getElementById(id);
+const cv=$('room'),ctx=cv.getContext('2d');
+const params=new URLSearchParams(location.search);
+const SHOT=params.get('shot')||'';
+const SYMBOLS=['☾','★','♪','⚙','☀'];
+const DIAL_ANSWER=[0,1,2];           /* moon, star, bell-note — as painted */
+const SAFE_CODE='0926';               /* the clock stopped at 9:26 */
+const ITEMS={
+  tarnished:{name:'Tarnished Key',color:'#9a8a6a'},
+  note:{name:"Clockmaker's Note",color:'#a8843c'},
+  iron:{name:'Iron Key',color:'#5a6470'},
+  gear:{name:'Brass Gear',color:'#c9973a'},
+  crank:{name:'Winding Crank',color:'#8a6420'},
+  chart:{name:'Star Chart',color:'#3a5a8a'},
+  gold:{name:'Golden Door Key',color:'#e3b341'},
+};
+let S;
+function freshState(){return{
+  mode:'title',startedAt:0,elapsed:0,moves:0,hints:3,muted:false,selected:null,
+  inv:[],rugSearched:false,drawerOpen:false,safeOpen:false,cabinetOpen:false,
+  gearIn:false,crankIn:false,wound:false,goldIn:false,dial:[3,4,0],
+  doorOpen:0,won:false,grade:'',message:'',keyEntry:'',demo:false,
+};}
+S=freshState();
+const HOTSPOTS=[
+  {id:'bookshelf',name:'Bookshelf',x:24,y:96,w:168,h:424},
+  {id:'clock',name:'Grandfather Clock',x:212,y:64,w:112,h:500},
+  {id:'window',name:'Arched Window',x:372,y:56,w:196,h:330},
+  {id:'painting',name:'Painting',x:600,y:84,w:134,h:150},
+  {id:'cabinet',name:'Iron Cabinet',x:852,y:168,w:112,h:356},
+  {id:'door',name:'Exit Door — chained & dialled',x:992,y:72,w:188,h:496},
+  {id:'safe',name:'Brass Safe — keypad lock',x:330,y:478,w:132,h:146},
+  {id:'drawer',name:'Workbench Drawer',x:540,y:478,w:196,h:74},
+  {id:'bench',name:'Workbench',x:478,y:404,w:356,h:78},
+  {id:'rug',name:'Worn Rug',x:400,y:596,w:470,h:96},
+  {id:'cat',name:'Sleeping Cat',x:884,y:596,w:118,h:66},
+  {id:'plant',name:'Fern',x:1188,y:452,w:76,h:150},
+];
+let hoverId=null,focusIdx=-1;
+function has(id){return S.inv.includes(id)}
+function give(id){if(!has(id)){S.inv.push(id);renderInv();}}
+function take(id){S.inv=S.inv.filter(i=>i!==id);if(S.selected===id)S.selected=null;renderInv();}
+function say(m){S.message=m;$('message').textContent=m;}
+function fmt(t){const m=Math.floor(t/60),s=Math.floor(t%60);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');}
+
+/* ---------- synthesized sound ---------- */
+let AC=null;
+function beep(f,d,type,g,slide){if(S.muted)return;try{
+  AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+  const o=AC.createOscillator(),gn=AC.createGain(),t=AC.currentTime;
+  o.type=type||'sine';o.frequency.setValueAtTime(f,t);
+  if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);
+  gn.gain.setValueAtTime(g||.12,t);gn.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(gn).connect(AC.destination);o.start(t);o.stop(t+d+.02);}catch(e){}}
+const snd={
+  click:()=>beep(880,.06,'triangle',.06),
+  pick:()=>{beep(660,.09,'triangle',.1);setTimeout(()=>beep(990,.12,'triangle',.1),70);},
+  clunk:()=>{beep(120,.18,'square',.14,60);beep(240,.1,'triangle',.08);},
+  buzz:()=>beep(150,.32,'sawtooth',.09,110),
+  chime:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.35,'sine',.11),i*110)),
+  bell:()=>[392,392,392,523].forEach((f,i)=>setTimeout(()=>{beep(f,1.1,'sine',.16);beep(f*2.76,.5,'sine',.04);},i*420)),
+  creak:()=>beep(90,.7,'sawtooth',.05,180),
+};
+
+/* ---------- room painting (canvas, all original vector art) ---------- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
+function grad(x,y,w,h,stops){const g=ctx.createLinearGradient(x,y,x,y+h);
+  stops.forEach(s=>g.addColorStop(s[0],s[1]));ctx.fillStyle=g;ctx.fillRect(x,y,w,h);}
+function circ(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
+function ell(x,y,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,7);ctx.fill();}
+function line(x1,y1,x2,y2,c,w){ctx.strokeStyle=c;ctx.lineWidth=w||2;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+function txt(s,x,y,size,c,font,align){ctx.fillStyle=c;ctx.font=(font||'bold ')+size+'px Georgia,serif';
+  ctx.textAlign=align||'center';ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function gearShape(x,y,r,teeth,c,rot){ctx.save();ctx.translate(x,y);ctx.rotate(rot||0);ctx.fillStyle=c;ctx.beginPath();
+  for(let i=0;i<teeth;i++){const a=i/teeth*Math.PI*2,a2=a+Math.PI/teeth;
+    ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);ctx.lineTo(Math.cos(a+.18)*r,Math.sin(a+.18)*r);
+    ctx.lineTo(Math.cos(a+.18)*r*1.22,Math.sin(a+.18)*r*1.22);ctx.lineTo(Math.cos(a2-.18)*r*1.22,Math.sin(a2-.18)*r*1.22);
+    ctx.lineTo(Math.cos(a2-.18)*r,Math.sin(a2-.18)*r);}
+  ctx.closePath();ctx.fill();circ(0,0,r*.42,'#2b1d08');circ(0,0,r*.2,'#d9a441');ctx.restore();}
+function keyShape(x,y,s,c,ang){ctx.save();ctx.translate(x,y);ctx.rotate(ang||0);ctx.strokeStyle=c;ctx.lineWidth=5*s;
+  ctx.beginPath();ctx.arc(-16*s,0,11*s,0,7);ctx.stroke();line(-6*s,0,30*s,0,c,5*s);
+  line(20*s,0,20*s,11*s,c,5*s);line(30*s,0,30*s,14*s,c,5*s);ctx.restore();}
+function padlock(x,y,s,open){ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+  ctx.strokeStyle='#c8ccd2';ctx.lineWidth=6;ctx.beginPath();
+  if(open)ctx.arc(0,-8,13,Math.PI,Math.PI*1.85);else ctx.arc(0,-8,13,Math.PI,0);ctx.stroke();
+  grad(-19,-10,38,36,[[0,'#e8c268'],[1,'#9c7226']]);rr(-19,-10,38,36,6);ctx.fill();
+  circ(0,5,5,'#33260f');rect(-2.5,5,5,11,'#33260f');ctx.restore();}
+
+let T=0; /* animation clock (seconds) */
+function drawRoom(){
+  /* wall + wainscot + floor */
+  grad(0,0,1280,545,[[0,'#1b6a70'],[0.55,'#175e63'],[1,'#11494e']]);
+  ctx.fillStyle='rgba(255,255,255,.045)';
+  for(let x=0;x<1280;x+=64)ctx.fillRect(x,0,2,545);
+  rect(0,470,1280,75,'#0f3d42');rect(0,466,1280,7,'#8a6420');
+  for(let x=18;x<1280;x+=92){ctx.strokeStyle='rgba(217,164,65,.28)';ctx.lineWidth=2;ctx.strokeRect(x,482,72,50);}
+  grad(0,545,1280,175,[[0,'#6d4a26'],[1,'#3d2812']]);
+  ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=2;
+  for(let i=0;i<=12;i++){const x=i*1280/12;ctx.beginPath();ctx.moveTo(640+(x-640)*.72,545);ctx.lineTo(x,720);ctx.stroke();}
+  [575,612,656,720].forEach(y=>line(0,y,1280,y,'rgba(0,0,0,.32)',2));
+  /* lamplight + moonlight pools */
+  let g=ctx.createRadialGradient(540,400,30,540,400,430);
+  g.addColorStop(0,'rgba(255,180,84,.34)');g.addColorStop(1,'rgba(255,180,84,0)');
+  ctx.fillStyle=g;ctx.fillRect(80,0,920,720);
+  g=ctx.createRadialGradient(470,190,20,470,190,360);
+  g.addColorStop(0,'rgba(170,205,255,.20)');g.addColorStop(1,'rgba(170,205,255,0)');
+  ctx.fillStyle=g;ctx.fillRect(110,0,720,620);
+  drawBookshelf();drawClock();drawWindow();drawPainting();drawCabinet();drawDoor();
+  drawRug();drawBench();drawSafe();drawPlant();drawCat();
+  /* dust motes */
+  ctx.fillStyle='rgba(255,230,180,.5)';
+  for(let i=0;i<36;i++){const x=(i*173+T*9*(1+i%3))%1280,y=90+((i*97+T*6)%470);
+    ctx.globalAlpha=.16+.14*Math.sin(T*1.4+i);circ(x,y,1.7,'#ffe6b4');}
+  ctx.globalAlpha=1;
+  /* hover / keyboard focus outline */
+  const act=hoverId||(focusIdx>=0?HOTSPOTS[focusIdx].id:null);
+  if(act&&S.mode==='play'){const h=HOTSPOTS.find(o=>o.id===act);
+    ctx.strokeStyle='rgba(255,180,84,.95)';ctx.lineWidth=3;ctx.setLineDash([9,6]);
+    ctx.lineDashOffset=-T*26;rr(h.x-4,h.y-4,h.w+8,h.h+8,12);ctx.stroke();ctx.setLineDash([]);}
+  /* vignette */
+  g=ctx.createRadialGradient(640,360,420,640,360,860);
+  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.42)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,1280,720);
+}
+function drawBookshelf(){
+  rect(24,96,168,424,'#4a3016');rect(34,106,148,404,'#2e1d0c');
+  const cols=['#7a2e3a','#175e63','#b9822e','#3a5a8a','#5a7a3a','#8a4a7a','#a85a2e','#2e6a6a'];
+  for(let shelf=0;shelf<4;shelf++){const y=118+shelf*100;let x=42;
+    for(let i=0;i<9;i++){const w=11+((i*7+shelf*3)%7),h=58+((i*13+shelf*7)%20);
+      rect(x,y+78-h,w,h,cols[(i+shelf*3)%8]);rect(x,y+78-h,w,5,'rgba(217,164,65,.8)');x+=w+3;}
+    rect(34,y+78,148,9,'#5d3d1c');}
+  txt('HOROLOGY',108,472,13,'#d9a441');
+}
+function drawClock(){
+  const x=212; /* grandfather clock, stopped at 9:26 — the safe code in plain sight */
+  ell(x+56,568,66,12,'rgba(0,0,0,.4)');
+  grad(x,64,112,500,[[0,'#6d4a26'],[1,'#402a12']]);rr(x,64,112,500,10);ctx.fill();
+  ctx.strokeStyle='#d9a441';ctx.lineWidth=2.5;rr(x+7,71,98,486,8);ctx.stroke();
+  circ(x+56,66,17,'#b9822e');txt('♪',x+56,67,19,'#33260f');
+  circ(x+56,152,52,'#f3e5c3');ctx.strokeStyle='#8a6420';ctx.lineWidth=6;
+  ctx.beginPath();ctx.arc(x+56,152,52,0,7);ctx.stroke();
+  for(let i=1;i<=12;i++){const a=i/12*Math.PI*2-Math.PI/2;
+    txt(String(i),x+56+Math.cos(a)*40,152+Math.sin(a)*40,15,'#33260f');}
+  const ha=(9+26/60)/12*Math.PI*2-Math.PI/2,ma=26/60*Math.PI*2-Math.PI/2;
+  line(x+56,152,x+56+Math.cos(ha)*27,152+Math.sin(ha)*27,'#33260f',6);
+  line(x+56,152,x+56+Math.cos(ma)*41,152+Math.sin(ma)*41,'#33260f',4);
+  circ(x+56,152,5,'#8a6420');
+  txt(S.wound?'ticking again':'stopped · 9:26',x+56,222,14,'#ffb454','italic bold ');
+  rect(x+22,240,68,220,'#241708');ctx.strokeStyle='#8a6420';ctx.lineWidth=3;ctx.strokeRect(x+22,240,68,220);
+  const swing=S.wound?Math.sin(T*2.4)*.2:0.1;
+  const px=x+56+Math.sin(swing)*132,py=252+Math.cos(swing)*132;
+  line(x+56,252,px,py,'#c9973a',4);circ(px,py,16,'#d9a441');circ(px,py,10,'#b9822e');
+  if(S.gearIn)gearShape(x+56,286,16,9,'#c9973a',S.wound?T*1.2:0);
+  else{ctx.strokeStyle='rgba(217,164,65,.55)';ctx.setLineDash([5,5]);ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(x+56,286,17,0,7);ctx.stroke();ctx.setLineDash([]);
+    txt('gear?',x+56,286,11,'rgba(255,180,84,.9)','italic bold ');}
+  if(S.wound){rect(x+26,478,60,44,'#120b03');txt('hidden drawer',x+56,540,12,'#ffb454','italic bold ');}
+  else txt('EST. 1897',x+56,540,13,'#d9a441');
+}
+function drawWindow(){
+  const x=372,y=56,w=196,h=330;
+  ctx.save();ctx.beginPath();ctx.moveTo(x,y+h);ctx.lineTo(x,y+90);
+  ctx.arc(x+w/2,y+90,w/2,Math.PI,0);ctx.lineTo(x+w,y+h);ctx.closePath();ctx.clip();
+  grad(x,y,w,h,[[0,'#0b1e3a'],[1,'#274a72']]);
+  for(let i=0;i<46;i++){const sx=x+((i*67)%w),sy=y+((i*41)%(h-60));
+    ctx.globalAlpha=.45+.5*Math.abs(Math.sin(T+i));circ(sx,sy,1.6,'#fff');}
+  ctx.globalAlpha=1;circ(x+138,y+88,30,'#f6ecd2');circ(x+124,y+78,26,'#16294a');
+  ctx.fillStyle='#0d2038';ctx.beginPath();ctx.moveTo(x,y+h);
+  for(let i=0;i<=8;i++)ctx.lineTo(x+i*w/8,y+h-26-((i*29)%34));ctx.lineTo(x+w,y+h);ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle='#5d3d1c';ctx.lineWidth=11;ctx.beginPath();
+  ctx.moveTo(x,y+h);ctx.lineTo(x,y+90);ctx.arc(x+w/2,y+90,w/2,Math.PI,0);ctx.lineTo(x+w,y+h);ctx.stroke();
+  line(x+w/2,y+6,x+w/2,y+h,'#5d3d1c',7);line(x,y+190,x+w,y+190,'#5d3d1c',7);
+  /* curtains */
+  [-1,1].forEach(s=>{const cx=s<0?x-6:x+w+6;ctx.fillStyle='#7a2e3a';ctx.beginPath();
+    ctx.moveTo(cx,y-4);ctx.quadraticCurveTo(cx+s*44,y+150,cx+s*10,y+h+6);
+    ctx.lineTo(cx-s*16,y+h+6);ctx.quadraticCurveTo(cx-s*6,y+160,cx-s*18,y-4);ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=3;
+    for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(cx-s*i*4,y+8);
+      ctx.quadraticCurveTo(cx+s*(30-i*7),y+160,cx+s*(6-i*3),y+h);ctx.stroke();}});
+  rect(x-26,y-12,w+52,9,'#8a6420');circ(x-28,y-8,9,'#d9a441');circ(x+w+28,y-8,9,'#d9a441');
+}
+function drawPainting(){
+  const x=600,y=84,w=134,h=150;
+  rect(x-8,y-8,w+16,h+16,'#8a6420');rect(x-3,y-3,w+6,h+6,'#d9a441');
+  grad(x,y,w,h,[[0,'#1c3a5e'],[0.62,'#7a4a3a'],[1,'#2e4a2e']]);
+  circ(x+34,y+34,15,'#f6ecd2');circ(x+27,y+29,13,'#274a72');       /* crescent moon */
+  txt('★',x+92,y+36,30,'#ffe9a8');                                  /* star */
+  txt('♪',x+66,y+82,36,'#ffb454');                                  /* bell-note */
+  ctx.fillStyle='#1e3620';ctx.beginPath();ctx.moveTo(x,y+h);
+  ctx.quadraticCurveTo(x+w*.4,y+h-44,x+w,y+h-16);ctx.lineTo(x+w,y+h);ctx.fill();
+  txt('☾  ★  ♪',x+w/2,y+h-15,19,'#f3e5c3');
+  txt('“in order, as painted”',x+w/2,y+h+26,13,'rgba(243,229,195,.85)','italic bold ');
+}
+function drawCabinet(){
+  const x=852,y=168,w=112,h=356;
+  ell(x+w/2,y+h+8,64,11,'rgba(0,0,0,.4)');
+  grad(x,y,w,h,[[0,'#4d565e'],[1,'#2c333a']]);rr(x,y,w,h,8);ctx.fill();
+  ctx.strokeStyle='#9aa4ae';ctx.lineWidth=3;rr(x+6,y+6,w-12,h-12,6);ctx.stroke();
+  rect(x+16,y+22,w-32,190,S.cabinetOpen?'#1c242c':'rgba(150,190,205,.30)');
+  ctx.strokeStyle='#c8ccd2';ctx.lineWidth=3;ctx.strokeRect(x+16,y+22,w-32,190);
+  if(!S.cabinetOpen){line(x+24,y+200,x+70,y+30,'rgba(255,255,255,.35)',9);
+    line(x+52,y+202,x+92,y+60,'rgba(255,255,255,.22)',6);}
+  /* winding crank + chart visible inside */
+  ctx.save();ctx.translate(x+w/2,y+96);ctx.strokeStyle='#d9a441';ctx.lineWidth=7;
+  ctx.beginPath();ctx.arc(0,0,17,0,7);ctx.stroke();line(17,0,38,0,'#d9a441',7);
+  line(38,0,38,24,'#8a5a2e',9);ctx.restore();
+  rect(x+30,y+140,52,58,'#f3e5c3');txt('★',x+56,y+160,22,'#3a5a8a');txt('☾',x+42,y+184,17,'#3a5a8a');
+  txt('♪',x+70,y+184,17,'#3a5a8a');
+  for(let i=0;i<4;i++)circ(x+14+(i%2)*(w-28),y+16+Math.floor(i/2)*(h-32),4,'#c8ccd2');
+  if(S.cabinetOpen){txt('OPEN',x+w/2,y+252,17,'#7fc97f');}
+  else padlock(x+w/2,y+262,1.05,false);
+  txt('IRON CABINET',x+w/2,y+h-24,13,'#c8ccd2');
+}
+function drawDoor(){
+  const x=992,y=72,w=188,h=496;
+  ell(x+w/2,y+h+10,104,13,'rgba(0,0,0,.45)');
+  rect(x-14,y-14,w+28,h+14,'#402a12');rect(x-7,y-7,w+14,h+7,'#8a6420');
+  if(S.doorOpen>0){ /* dawn beyond */
+    const g=ctx.createLinearGradient(x,y,x,y+h);
+    g.addColorStop(0,'#ffe9b0');g.addColorStop(.6,'#ffb454');g.addColorStop(1,'#e07a4a');
+    ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
+circ(x+w/2,y+150,58,'rgba(255,246,218,.55)');circ(x+w/2,y+150,42,'#fff6da');
+    ctx.strokeStyle='rgba(122,46,58,.8)';ctx.lineWidth=3;
+    [[-52,86],[-18,66],[30,92]].forEach(b=>{ctx.beginPath();
+      ctx.arc(x+w/2+b[0]-11,y+b[1],11,3.4,5.9);ctx.arc(x+w/2+b[0]+11,y+b[1],11,3.4,5.9);ctx.stroke();});
+    ctx.fillStyle='rgba(122,46,58,.55)';ctx.beginPath();ctx.moveTo(x,y+h);
+    ctx.quadraticCurveTo(x+w*.45,y+h-90,x+w,y+h-40);ctx.lineTo(x+w,y+h);ctx.fill();
+    txt('☀ dawn',x+w/2,y+h-70,22,'#7a2e3a');
+  }
+  const swing=S.doorOpen*w*.82;
+  ctx.save();ctx.translate(x+swing,0);ctx.scale(Math.max(.12,1-S.doorOpen*.86),1);ctx.translate(-x,0);
+  grad(x,y,w,h,[[0,'#7a4a26'],[1,'#4a2c12']]);ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=3;
+  for(let i=1;i<4;i++)line(x+i*w/4,y,x+i*w/4,y+h,'rgba(0,0,0,.4)',3);
+  [26,196,366].forEach(dy=>{ctx.strokeStyle='#d9a441';ctx.lineWidth=2.5;
+    ctx.strokeRect(x+18,y+dy,w-36,128);});
+  txt('EXIT',x+w/2,y+58,30,'#ffb454');
+  /* symbol dial plate */
+  rr(x+22,y+196,w-44,86,12);ctx.fillStyle='#2c333a';ctx.fill();
+  ctx.strokeStyle='#d9a441';ctx.lineWidth=3;rr(x+22,y+196,w-44,86,12);ctx.stroke();
+  S.dial.forEach((s,i)=>{const cx=x+52+i*44;
+    circ(cx,y+232,19,'#d9a441');circ(cx,y+232,15,'#f3e5c3');
+    txt(SYMBOLS[s],cx,y+233,20,'#33260f');});
+  txt('DIAL',x+w/2,y+268,13,'#c8ccd2');
+  circ(x+w-34,y+330,11,'#d9a441');rect(x+w-37,y+330,6,16,'#33260f');
+  if(S.goldIn)keyShape(x+w-34,y+330,.9,'#e3b341',.5);
+  ctx.restore();
+  if(S.doorOpen<.5){ /* chain across */
+    ctx.strokeStyle='#9aa4ae';ctx.lineWidth=7;ctx.setLineDash([13,7]);
+    ctx.beginPath();ctx.moveTo(x-4,y+150);ctx.quadraticCurveTo(x+w/2,y+196,x+w+4,y+150);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-4,y+392);ctx.quadraticCurveTo(x+w/2,y+436,x+w+4,y+392);ctx.stroke();
+    ctx.setLineDash([]);padlock(x+w/2,y+408,1.25,S.won);}
+}
+function drawRug(){
+  ctx.fillStyle='#7a2e3a';ctx.beginPath();
+  ctx.moveTo(452,596);ctx.lineTo(836,596);ctx.lineTo(896,692);ctx.lineTo(392,692);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#d9a441';ctx.lineWidth=4;ctx.stroke();
+  ctx.strokeStyle='rgba(243,229,195,.5)';ctx.lineWidth=2;ctx.beginPath();
+  ctx.moveTo(478,610);ctx.lineTo(814,610);ctx.lineTo(862,678);ctx.lineTo(430,678);ctx.closePath();ctx.stroke();
+  for(let i=0;i<7;i++)txt('◆',500+i*48,644,17,'rgba(255,180,84,.65)');
+  if(!S.rugSearched){ctx.fillStyle='#5e2230';ctx.beginPath();
+    ctx.moveTo(392,692);ctx.lineTo(452,596);ctx.lineTo(506,640);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#ffb454';ctx.lineWidth=2.5;ctx.stroke();
+    txt('lifted corner…',462,684,14,'#ffb454','italic bold ');}
+}
+function drawBench(){
+  const x=478,y=404,w=356;
+  /* lamp */
+  const flick=1+Math.sin(T*11)*.05+Math.sin(T*23)*.03;
+  const g=ctx.createRadialGradient(540,392,8,540,392,150*flick);
+  g.addColorStop(0,'rgba(255,196,96,.75)');g.addColorStop(1,'rgba(255,196,96,0)');
+  ctx.fillStyle=g;ctx.fillRect(380,240,330,320);
+  line(540,452,540,398,'#33260f',7);ell(540,456,30,8,'#33260f');
+  ctx.fillStyle='#1e6a4a';ctx.beginPath();ctx.moveTo(506,398);ctx.lineTo(574,398);
+  ctx.lineTo(558,362);ctx.lineTo(522,362);ctx.closePath();ctx.fill();
+  ell(540,398,34,7,'#ffb454');
+  /* top + legs */
+  grad(x,y+44,w,26,[[0,'#8a5a2e'],[1,'#5d3d1c']]);rr(x,y+44,w,26,5);ctx.fill();
+  rect(x+18,y+70,20,118,'#4a3016');rect(x+w-38,y+70,20,118,'#4a3016');
+  /* papers, gears, tools, mug */
+  ctx.save();ctx.translate(668,436);ctx.rotate(-.08);rect(-52,-16,104,32,'#f3e5c3');
+  ctx.strokeStyle='#a8843c';for(let i=0;i<3;i++)line(-42,-7+i*9,42,-7+i*9,'#b39b62',2);ctx.restore();
+  gearShape(768,432,20,9,'#c9973a',T*.4);gearShape(806,442,13,8,'#9aa4ae',-T*.6);
+  line(596,446,640,428,'#c8ccd2',5);line(606,450,646,440,'#8a5a2e',6);
+  rect(716,420,26,30,'#7a2e3a');ctx.strokeStyle='#7a2e3a';ctx.lineWidth=5;
+  ctx.beginPath();ctx.arc(748,435,10,-1.2,1.2);ctx.stroke();
+  rect(x+38,y+70,w-76,10,'#402a12'); /* apron joining top to drawer */
+  /* drawer */
+  const dx=540,dy=470,dw=196,dh=74;
+  grad(dx,dy,dw,dh,[[0,'#6d4a26'],[1,'#402a12']]);rr(dx,dy,dw,dh,7);ctx.fill();
+  ctx.strokeStyle=S.drawerOpen?'#7fc97f':'#d9a441';ctx.lineWidth=3;rr(dx+7,dy+7,dw-14,dh-14,6);ctx.stroke();
+  if(S.drawerOpen){rect(dx+16,dy+14,dw-32,26,'#f3e5c3');txt("✎ clockmaker's note",dx+dw/2,dy+28,15,'#5a451c','italic bold ');}
+  else{circ(dx+dw/2,dy+30,9,'#d9a441');rect(dx+dw/2-3,dy+30,6,13,'#33260f');
+    txt('locked drawer',dx+dw/2,dy+60,13,'#ffb454','italic bold ');}
+  ell(dx+dw/2,dy+dh+16,120,10,'rgba(0,0,0,.35)');
+}
+function drawSafe(){
+  const x=330,y=478,w=132,h=146;
+  ell(x+w/2,y+h+8,76,11,'rgba(0,0,0,.45)');
+  grad(x,y,w,h,[[0,'#3d4a52'],[1,'#1e262c']]);rr(x,y,w,h,12);ctx.fill();
+  ctx.strokeStyle='#c9973a';ctx.lineWidth=4;rr(x+6,y+6,w-12,h-12,9);ctx.stroke();
+  circ(x+42,y+58,27,'#2c333a');ctx.strokeStyle='#d9a441';ctx.lineWidth=4;
+  ctx.beginPath();ctx.arc(x+42,y+58,27,0,7);ctx.stroke();
+  for(let i=0;i<6;i++){const a=i/6*Math.PI*2+(S.safeOpen?.7:0);
+    line(x+42,y+58,x+42+Math.cos(a)*24,y+58+Math.sin(a)*24,'#d9a441',5);}
+  circ(x+42,y+58,8,'#d9a441');
+  /* glowing keypad */
+  rr(x+80,y+24,42,74,7);ctx.fillStyle='#10201f';ctx.fill();
+  ctx.strokeStyle=S.safeOpen?'#7fc97f':'#ffb454';ctx.lineWidth=2.5;rr(x+80,y+24,42,74,7);ctx.stroke();
+  for(let r=0;r<4;r++)for(let c=0;c<3;c++)
+    circ(x+90+c*11,y+38+r*15,3.6,(r*3+c)%4===0?'#ffb454':'#5a7a6a');
+  circ(x+101,y+112,7,S.safeOpen?'#7fc97f':'#e05252');
+  txt(S.safeOpen?'SAFE OPEN':'KEYPAD SAFE',x+w/2,y+h-16,14,S.safeOpen?'#7fc97f':'#ffb454');
+  if(S.safeOpen)keyShape(x+42,y+106,.72,'#8a94a0',-.35);
+}
+function drawPlant(){
+  rect(1202,540,48,62,'#8a4a2e');rect(1196,532,60,14,'#a85a36');
+  ctx.strokeStyle='#2e7a4a';ctx.lineWidth=5;
+  for(let i=0;i<9;i++){const a=-Math.PI/2+(i-4)*.34;
+    ctx.beginPath();ctx.moveTo(1226,536);
+    ctx.quadraticCurveTo(1226+Math.cos(a)*44,536+Math.sin(a)*58,1226+Math.cos(a)*72,536+Math.sin(a)*92);ctx.stroke();
+    ell(1226+Math.cos(a)*72,536+Math.sin(a)*92,13,6,'#3a9a5c');}
+}
+function drawCat(){
+  const br=Math.sin(T*1.6)*2;
+  ell(942,640,58,24,'#565e6e');ell(892,628+br*.3,25,20,'#646e80');
+  ctx.fillStyle='#646e80';ctx.beginPath();ctx.moveTo(876,614);ctx.lineTo(882,594);ctx.lineTo(894,610);ctx.fill();
+  ctx.beginPath();ctx.moveTo(896,610);ctx.lineTo(906,592);ctx.lineTo(912,612);ctx.fill();
+  ctx.strokeStyle='#565e6e';ctx.lineWidth=10;ctx.beginPath();
+  ctx.moveTo(996,642);ctx.quadraticCurveTo(1032,626+br,1022,600);ctx.stroke();
+  line(880,630,892,630,'#22262e',3);line(898,630,910,630,'#22262e',3);
+  txt('z',866,596+Math.sin(T*2)*3,17,'rgba(243,229,195,.85)','italic bold ');
+  txt('z',852,578+Math.sin(T*2+1)*3,13,'rgba(243,229,195,.6)','italic bold ');
+}
+
+/* ---------- HUD ---------- */
+function iconSVG(id){const c=ITEMS[id].color;
+  const key='<circle cx="10" cy="15" r="6" fill="none" stroke="'+c+'" stroke-width="3.4"/><path d="M15 15h13M23 15v6M28 15v8" stroke="'+c+'" stroke-width="3.4" fill="none"/>';
+  const map={tarnished:key,iron:key,gold:key,
+    note:'<rect x="6" y="4" width="18" height="23" rx="2" fill="#fff8e2" stroke="'+c+'" stroke-width="2.4"/><path d="M10 11h10M10 16h10M10 21h7" stroke="'+c+'" stroke-width="2"/>',
+    chart:'<rect x="4" y="6" width="22" height="18" rx="2" fill="#20365a" stroke="'+c+'" stroke-width="2.4"/><text x="15" y="20" font-size="13" text-anchor="middle" fill="#ffe9a8">★</text>',
+    gear:'<text x="15" y="24" font-size="24" text-anchor="middle" fill="'+c+'">⚙</text>',
+    crank:'<circle cx="12" cy="15" r="7" fill="none" stroke="'+c+'" stroke-width="3.4"/><path d="M19 15h7v8" stroke="'+c+'" stroke-width="3.4" fill="none"/>'};
+  return '<svg viewBox="0 0 30 30" aria-hidden="true">'+map[id]+'</svg>';}
+function renderInv(){const el=$('inventory');
+  el.innerHTML=S.inv.length?S.inv.map(id=>
+    '<button class="invitem'+(S.selected===id?' selected':'')+'" data-item="'+id+'" title="Examine / select">'+
+    iconSVG(id)+ITEMS[id].name+'</button>').join('')
+    :'<span class="invempty">Nothing yet — search the room…</span>';
+  el.querySelectorAll('.invitem').forEach(b=>b.onclick=()=>clickItem(b.dataset.item));}
+function renderObjectives(){
+  const locks=[['Keypad Safe',S.safeOpen],['Iron Cabinet',S.cabinetOpen],['Exit Door',S.won]];
+  $('objectives').innerHTML=locks.map(l=>
+    '<span class="chip'+(l[1]?' open':'')+'"><span class="lk">'+(l[1]?'✓':'🔒')+'</span>'+l[0]+(l[1]?' · open':'')+'</span>').join('');
+  $('hints-left').textContent=S.hints;
+  $('btn-sound').textContent=S.muted?'🔇':'🔊';
+}
+function renderClock(){$('clockbox').textContent='⏱ '+fmt(S.elapsed)+' · '+S.moves+' moves';}
+function refresh(){renderInv();renderObjectives();renderClock();}
+
+/* ---------- panels ---------- */
+function showPanel(html,cls){$('panel').innerHTML=html;$('panel').className='panel'+(cls?' '+cls:'');
+  $('overlay').className='show'+(cls?' '+cls:'');}
+function hidePanel(){$('overlay').className='';}
+function panelOpen(){return $('overlay').classList.contains('show');}
+function closeBtn(label){return '<br><button class="bigbtn" id="p-close">'+(label||'Back to the room')+'</button>';}
+function wireClose(){$('p-close').onclick=()=>{snd.click();hidePanel();};}
+function titlePanel(){S.mode='title';
+  showPanel('<p class="sub">✦ an original escape room ✦</p><h1>The Ninth Bell</h1>'+
+  '<p>Midnight. The old clockmaker has locked you in his workshop — a <b>keypad safe</b>, '+
+  'an <b>iron cabinet</b> and a <b>chained door with a symbol dial</b> stand between you and dawn.</p>'+
+  '<p>Every clue is hidden in plain sight. Search the room, mind the stopped clock, '+
+  'and ring the ninth bell.</p>'+
+  '<button class="bigbtn" id="btn-play">▶ &nbsp;Start escaping</button>'+
+  '<div class="keys"><span><b>Click</b> examine</span><span><b>Tab</b>/<b>←→</b> + <b>Enter</b></span>'+
+  '<span><b>0–9</b> keypad</span><span><b>H</b> hint</span><span><b>R</b> restart</span><span><b>M</b> mute</span></div>');
+  $('btn-play').onclick=startGame;}
+function startGame(){snd.chime();hidePanel();S.mode='play';S.startedAt=performance.now()-S.elapsed*1000;
+  say('Locked in. Three locks, one room — start searching. The rug corner looks lifted…');refresh();}
+function notePanel(){snd.click();
+  showPanel('<h2>✎ The Clockmaker\'s Note</h2><div class="note-paper">“The safe remembers '+
+  'the hour time stopped.<br>Four digits, as the hands confess.<br>— E. Vane, clockmaker”</div>'+
+  '<p class="sub">The grandfather clock\'s hands have not moved since… look at them.</p>'+closeBtn());wireClose();}
+function chartPanel(){snd.click();
+  showPanel('<h2>★ The Star Chart</h2><div class="note-paper">☾ &nbsp;★&nbsp; ♪<br>'+
+  '“Moon first, then the star, then the bell\'s note —<br>the door dial turns as the painting shows.”</div>'+
+  '<p class="sub">The same three symbols hang in the painting by the window.</p>'+closeBtn());wireClose();}
+function paintingPanel(){snd.click();
+  showPanel('<h2>🖼 “Ninth Bell over the Valley”</h2>'+
+  '<p>A crescent <b>moon</b> ☾ hangs over a bright <b>star</b> ★, and below them a golden '+
+  '<b>bell-note</b> ♪ rings over the rooftops. Someone has written along the frame:</p>'+
+  '<div class="note-paper">☾ &nbsp;★&nbsp; ♪ &nbsp;—&nbsp; “in order, as painted”</div>'+closeBtn());wireClose();}
+function keypadPanel(){S.keyEntry=S.safeOpen?SAFE_CODE:S.keyEntry;
+  const dots=(S.keyEntry+'····').slice(0,4).split('').join(' ');
+  showPanel('<h2>🔐 Brass Safe — Keypad</h2>'+
+  '<p>'+(S.safeOpen?'The safe stands open. Inside: an iron key and a brass gear.':
+    'Four digits. '+(has('note')?'The note said: <i>“the safe remembers the hour time stopped.”</i>':
+    'A note somewhere might explain the code…'))+'</p>'+
+  '<div id="keydisplay">'+dots+'</div>'+
+  '<div class="keypad">'+[1,2,3,4,5,6,7,8,9].map(n=>'<button data-k="'+n+'">'+n+'</button>').join('')+
+  '<button class="wide" data-k="C">Clear</button><button data-k="0">0</button>'+
+  '<button class="wide" data-k="OK">Enter ↵</button></div>'+
+  '<p class="sub">Keyboard 0–9 · Enter to try · Esc to step back</p>'+closeBtn('Step back'),'compact');
+  wireClose();
+  $('panel').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>pressKey(b.dataset.k));}
+function pressKey(k){if(S.safeOpen)return;
+  if(k==='C'){S.keyEntry='';snd.click();}
+  else if(k==='OK'){tryCode();}
+  else if(S.keyEntry.length<4){S.keyEntry+=k;beep(520+ +k*40,.07,'triangle',.08);
+    if(S.keyEntry.length===4){keypadPanel();setTimeout(tryCode,260);return;}}
+  keypadPanel();}
+function tryCode(){S.moves++;renderClock();
+  if(S.keyEntry===SAFE_CODE){S.safeOpen=true;snd.clunk();setTimeout(()=>snd.chime(),180);
+    give('iron');give('gear');refresh();
+    say('Clunk! 09:26 — the hour time stopped. Inside: an Iron Key and a Brass Gear.');
+    keypadPanel();}
+  else{snd.buzz();const d=$('keydisplay');d.classList.add('err');
+    $('panel').classList.remove('shake');void $('panel').offsetWidth;$('panel').classList.add('shake');
+    say('Buzz. “'+S.keyEntry+'” is not the hour time stopped. Look at the clock hands.');
+    S.keyEntry='';setTimeout(keypadPanel,650);}}
+function dialPanel(){
+  showPanel('<h2>🚪 Exit Door — Symbol Dial</h2>'+
+  '<p>Three brass rings, a heavy chain, and a golden keyhole. '+
+  (S.goldIn?'The <b>Golden Door Key</b> sits in the lock.':
+   has('gold')?'You hold the <b>Golden Door Key</b>.':'The keyhole wants a golden key you do not have yet.')+
+  '<br><span class="sub">The painting and the star chart agree on the order: ☾ ★ ♪</span></p>'+
+  '<div class="dials">'+S.dial.map((s,i)=>
+    '<div class="dial"><button data-d="'+i+'" aria-label="Turn ring '+(i+1)+'">▲ turn</button>'+
+    '<div class="face">'+SYMBOLS[s]+'</div><div>ring '+(i+1)+'</div></div>').join('')+'</div>'+
+  (has('gold')&&!S.goldIn?'<button class="bigbtn" id="p-insert">🗝 Insert the Golden Key</button><br>':'')+
+  '<button class="bigbtn" id="p-open">🔓 Turn the key &amp; escape</button>'+closeBtn('Step back'));
+  wireClose();
+  $('panel').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
+    S.dial[+b.dataset.d]=(S.dial[+b.dataset.d]+1)%SYMBOLS.length;snd.click();S.moves++;renderClock();dialPanel();});
+  const ins=$('p-insert');if(ins)ins.onclick=()=>{S.goldIn=true;take('gold');snd.clunk();refresh();
+    say('The golden key slides home with a satisfying clunk.');dialPanel();};
+  $('p-open').onclick=tryDoor;}
+function tryDoor(){S.moves++;renderClock();
+  const dialOK=S.dial.every((s,i)=>s===DIAL_ANSWER[i]);
+  if(!S.goldIn){snd.buzz();say('The dial turns, but without the golden key the chain holds fast.');return;}
+  if(!dialOK){snd.buzz();$('panel').classList.remove('shake');void $('panel').offsetWidth;
+    $('panel').classList.add('shake');
+    say('Rattle… the rings read '+S.dial.map(s=>SYMBOLS[s]).join(' ')+' — not the painted order ☾ ★ ♪.');return;}
+  winGame();}
+function winGame(){S.won=true;S.mode='won';hidePanel();snd.creak();setTimeout(()=>snd.bell(),350);
+  say('☀ Dawn! The ninth bell rings as you step into the morning. You escaped!');
+  refresh();
+  const score=Math.max(0,3600-Math.floor(S.elapsed)*2-S.moves*8-(3-S.hints)*150);
+  S.grade=score>2900?'S':score>2400?'A':score>1800?'B':'C';S.score=score;
+  setTimeout(()=>{showPanel('<p class="sub">☀ dawn breaks over the valley ☀</p><h2>You Escaped!</h2>'+
+    '<div class="grade">'+S.grade+'</div><p class="sub">escape grade</p>'+
+    '<div class="stats"><div class="stat"><div class="v">'+fmt(S.elapsed)+'</div><div class="k">TIME</div></div>'+
+    '<div class="stat"><div class="v">'+S.moves+'</div><div class="k">MOVES</div></div>'+
+    '<div class="stat"><div class="v">'+(3-S.hints)+'</div><div class="k">HINTS USED</div></div>'+
+    '<div class="stat"><div class="v">'+score+'</div><div class="k">SCORE</div></div></div>'+
+    '<p>Safe, cabinet and chained door — all three locks beaten, and the ninth bell rung.</p>'+
+    '<button class="bigbtn" id="p-again">↻ &nbsp;Play again</button>');
+    $('p-again').onclick=()=>reset(true);},SHOT==='win'?60:1500);}
+
+/* ---------- game actions ---------- */
+function activate(id){if(S.mode!=='play'||S.won)return;S.moves++;renderClock();
+  const sel=S.selected;
+  switch(id){
+    case 'rug':
+      if(!S.rugSearched){S.rugSearched=true;give('tarnished');snd.pick();
+        say('Under the lifted rug corner: a Tarnished Key! Someone hid it in plain sight.');}
+      else{snd.click();say('Just dust and floorboards under the rug now.');}break;
+    case 'drawer':
+      if(S.drawerOpen){notePanel();}
+      else if(has('tarnished')||sel==='tarnished'){S.drawerOpen=true;take('tarnished');give('note');
+        snd.clunk();say('The tarnished key turns! In the drawer: the Clockmaker\'s Note.');notePanel();}
+      else{snd.buzz();say('The workbench drawer is locked — a small, tarnished keyhole. Search low.');}break;
+    case 'safe':
+      if(S.safeOpen){snd.click();say('The safe stands open and empty — iron key and gear already yours.');}
+      else keypadPanel();break;
+    case 'cabinet':
+      if(S.cabinetOpen){chartPanel();}
+      else if(has('iron')||sel==='iron'){S.cabinetOpen=true;take('iron');give('crank');give('chart');
+        snd.clunk();setTimeout(()=>snd.chime(),160);refresh();
+        say('The iron key opens the cabinet: a Winding Crank and a Star Chart!');}
+      else{snd.buzz();say('Iron cabinet, iron lock. Its key must be locked away somewhere…');}break;
+    case 'clock':
+      if(S.wound){snd.click();say('The clock ticks proudly again, pendulum swinging. The ninth bell has rung.');}
+      else if(has('gear')&&has('crank')){take('gear');take('crank');S.gearIn=true;S.crankIn=true;S.wound=true;
+        give('gold');snd.clunk();setTimeout(()=>snd.bell(),300);refresh();
+        say('Gear in, crank turned — the clock strikes! A hidden drawer pops open: the Golden Door Key!');}
+      else if(has('gear')&&!S.gearIn){take('gear');S.gearIn=true;snd.clunk();refresh();
+        say('The brass gear meshes perfectly. Now it needs winding — a crank, perhaps.');}
+      else if(has('crank')&&!S.crankIn){take('crank');S.crankIn=true;snd.clunk();refresh();
+        say('The crank fits the winding square. But a gear is missing inside…');}
+      else{snd.click();say('The grandfather clock stopped at 9:26. A gear is missing, and it needs winding.');}break;
+    case 'door':dialPanel();break;
+    case 'painting':paintingPanel();break;
+    case 'bench':snd.click();
+      say('Gears, screwdrivers and cold tea. The drawer beneath is the interesting part.');break;
+    case 'bookshelf':snd.click();
+      say('“Horology”, “Bells & Their Keepers”, “Escapements”… and one hollow book. Empty. Typical.');break;
+    case 'window':snd.click();
+      say('Moonlight, rooftops, and a drop you would rather not take. The door it is.');break;
+    case 'plant':snd.click();say('A fern. Thriving, unlike your escape plan so far.');break;
+    case 'cat':beep(320,.25,'sine',.07,210);
+      say('The cat opens one eye, judges your lock-picking, and goes back to sleep.');break;
+  }
+  S.selected=null;refresh();}
+function clickItem(id){snd.click();
+  if(id==='note')return notePanel();
+  if(id==='chart')return chartPanel();
+  S.selected=S.selected===id?null:id;renderInv();
+  if(S.selected)say(ITEMS[id].name+' in hand — now click where to use it.');}
+const HINTS=[
+  ()=>!S.rugSearched?'Hint: that rug corner is lifted for a reason. Search low.':
+      !S.drawerOpen?'Hint: the tarnished key fits the workbench drawer.':
+      !has('note')&&!S.safeOpen?'Hint: read the note, then look at the clock hands.':
+      !S.safeOpen?'Hint: time stopped at 9:26 — four digits, as the hands confess.':
+      !S.cabinetOpen?'Hint: the iron key from the safe opens the iron cabinet.':
+      !S.wound?'Hint: gear + crank belong in the grandfather clock. Wind it!':
+      !S.goldIn&&!has('gold')?'Hint: the clock\'s hidden drawer held something golden.':
+      'Hint: golden key in the door, rings to ☾ ★ ♪, then turn.'];
+function useHint(){if(S.mode!=='play')return;
+  if(S.hints<=0){say('No hints left — trust the room. Every clue is in plain sight.');snd.buzz();return;}
+  S.hints--;snd.chime();say(HINTS[0]());refresh();}
+function reset(play){const muted=S.muted;S=freshState();S.muted=muted;focusIdx=-1;hoverId=null;
+  hidePanel();refresh();if(play)startGame();else titlePanel();
+  say('');}
+
+/* ---------- input ---------- */
+function toRoom(e){const r=cv.getBoundingClientRect();
+  return{x:(e.clientX-r.left)/r.width*1280,y:(e.clientY-r.top)/r.height*720};}
+function hotspotAt(p){return HOTSPOTS.find(h=>p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h);}
+cv.addEventListener('mousemove',e=>{const p=toRoom(e),h=hotspotAt(p);
+  hoverId=h?h.id:null;cv.style.cursor=h&&S.mode==='play'?'pointer':'default';
+  const tt=$('tooltip');
+  if(h&&S.mode==='play'&&!panelOpen()){const r=$('stage').getBoundingClientRect();
+    tt.textContent=h.name;tt.style.display='block';
+    tt.style.left=(e.clientX-r.left)+'px';tt.style.top=(e.clientY-r.top)+'px';}
+  else tt.style.display='none';});
+cv.addEventListener('click',e=>{if(panelOpen())return;const h=hotspotAt(toRoom(e));
+  if(h)activate(h.id);});
+document.addEventListener('keydown',e=>{
+  if(e.key==='m'||e.key==='M'){S.muted=!S.muted;refresh();return;}
+  if(e.key==='r'||e.key==='R'){reset(true);return;}
+  if(S.mode==='title'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();startGame();return;}
+  if(panelOpen()){
+    if(e.key==='Escape'){hidePanel();return;}
+    if(/^[0-9]$/.test(e.key)&&$('keydisplay'))pressKey(e.key);
+    else if(e.key==='Backspace'&&$('keydisplay'))pressKey('C');
+    else if(e.key==='Enter'&&$('keydisplay'))pressKey('OK');
+    return;}
+  if(S.mode!=='play')return;
+  if(e.key==='h'||e.key==='H')useHint();
+  else if(e.key==='Tab'||e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault();
+    focusIdx=(focusIdx+(e.key==='ArrowLeft'||e.shiftKey?-1:1)+HOTSPOTS.length)%HOTSPOTS.length;
+    say('▸ '+HOTSPOTS[focusIdx].name+' — Enter to examine');snd.click();}
+  else if((e.key==='Enter'||e.key===' ')&&focusIdx>=0){e.preventDefault();activate(HOTSPOTS[focusIdx].id);}
+});
+$('btn-hint').onclick=useHint;
+$('btn-sound').onclick=()=>{S.muted=!S.muted;refresh();};
+$('btn-restart').onclick=()=>reset(true);
+$('overlay').addEventListener('click',e=>{if(e.target===$('overlay')&&S.mode==='play')hidePanel();});
+
+/* ---------- autoplay / screenshot states / probe hooks ---------- */
+function solve(){ /* synchronous full solve for the behaviour probe */
+  if(S.mode==='title')startGame();hidePanel();
+  activate('rug');activate('drawer');hidePanel();
+  S.keyEntry=SAFE_CODE;tryCode();hidePanel();
+  activate('cabinet');activate('clock');
+  S.dial=[...DIAL_ANSWER];dialPanel();
+  const ins=$('p-insert');if(ins)ins.onclick();
+  $('p-open').onclick();
+  return S.won;}
+function demo(){S.demo=true;if(S.mode==='title')startGame();
+  const steps=[()=>activate('rug'),()=>activate('drawer'),()=>hidePanel(),
+    ()=>activate('safe'),()=>pressKey('0'),()=>pressKey('9'),()=>pressKey('2'),()=>pressKey('6'),
+    ()=>hidePanel(),()=>activate('cabinet'),()=>activate('clock'),
+    ()=>activate('door'),
+    ()=>{S.dial=[...DIAL_ANSWER];dialPanel();},
+    ()=>{const i=$('p-insert');if(i)i.onclick();},
+    ()=>$('p-open').onclick()];
+  steps.forEach((f,i)=>setTimeout(f,700+i*850));}
+function shotState(name){
+  if(name==='title'){titlePanel();say('');return;}
+  S.mode='play';S.elapsed=277;S.moves=18;S.startedAt=performance.now()-277000;
+  S.rugSearched=true;S.drawerOpen=true;
+  if(name==='keypad'){S.inv=['note'];S.keyEntry='09';refresh();
+    say('The note says the safe remembers the hour time stopped…');keypadPanel();return;}
+  S.safeOpen=true;S.cabinetOpen=true;S.inv=['note','gear','crank','chart'];
+  if(name==='cover'){hidePanel();refresh();
+    say('Safe and cabinet open — gear, crank and chart in hand. One chained door to go.');
+    return;}
+  if(name==='win'){S.inv=['note','chart'];S.gearIn=true;S.crankIn=true;S.wound=true;
+    S.goldIn=true;S.dial=[...DIAL_ANSWER];S.elapsed=312;S.moves=24;S.hints=2;
+    S.startedAt=performance.now()-312000;refresh();winGame();return;}
+  refresh();}
+window.__game={get state(){return S;},activate,solve,demo,reset,startGame,pressKey,
+  setDial:d=>{S.dial=d;},tryDoor,HOTSPOTS};
+
+/* ---------- main loop ---------- */
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
+  if(S.mode==='play'&&!S.won){S.elapsed=(now-S.startedAt)/1000;renderClock();}
+  if(S.won&&S.doorOpen<1)S.doorOpen=Math.min(1,S.doorOpen+dt*.7);
+  drawRoom();requestAnimationFrame(frame);}
+refresh();
+if(SHOT)shotState(SHOT);
+else if(params.get('demo')==='1'){titlePanel();setTimeout(demo,600);}
+else titlePanel();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
